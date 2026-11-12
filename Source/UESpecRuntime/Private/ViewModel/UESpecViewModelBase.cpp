@@ -58,7 +58,12 @@ namespace UE::UESpec::Private
 			return false;
 		}
 
-		if (Function->HasMetaData(TEXT("DeprecatedFunction")) || Function->GetName().StartsWith(TEXT("K2_")))
+#if WITH_METADATA
+		const bool bDeprecatedMeta = Function->HasMetaData(TEXT("DeprecatedFunction"));
+#else
+		const bool bDeprecatedMeta = false;
+#endif
+		if (bDeprecatedMeta || Function->GetName().StartsWith(TEXT("K2_")))
 		{
 			return false;
 		}
@@ -173,7 +178,12 @@ bool UUESpecViewModelBase::IsUESpecPureFunction(const UFunction* Function)
 		return false;
 	}
 
-	if (Function->HasAnyFunctionFlags(FUNC_BlueprintPure) || Function->HasMetaData(TEXT("UESpecPure")))
+#if WITH_METADATA
+	const bool bPureMeta = Function->HasMetaData(TEXT("UESpecPure"));
+#else
+	const bool bPureMeta = false;
+#endif
+	if (Function->HasAnyFunctionFlags(FUNC_BlueprintPure) || bPureMeta)
 	{
 		return true;
 	}

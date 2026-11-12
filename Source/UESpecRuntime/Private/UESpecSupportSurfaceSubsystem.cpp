@@ -473,10 +473,15 @@ void UUESpecSupportSurfaceSubsystem::RegisterCanonicalConverters()
 			ReturnType = ReturnProperty->GetCPPType(nullptr, CPPF_None);
 		}
 
+#if WITH_METADATA
+		const FString ConverterTooltip = Function->GetMetaData(TEXT("ToolTip"));
+#else
+		const FString ConverterTooltip;
+#endif
 		RegisterConverterSurface(
 			ConverterName,
 			UE::UESpec::Private::BuildConverterSignature(*Function, ConverterName),
 			ReturnType,
-			Function->GetMetaData(TEXT("ToolTip")));
+			ConverterTooltip);
 	}
 }

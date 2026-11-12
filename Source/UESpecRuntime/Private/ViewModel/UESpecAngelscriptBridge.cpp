@@ -63,7 +63,11 @@ namespace UE::UESpec::Angelscript
 	{
 		if (const UASClass* const ASClass = ResolveFirstASClass(Class))
 		{
+#if WITH_EDITOR
 			return ASClass->GetSourceFilePath();
+#else
+			return FString();
+#endif
 		}
 
 		return FString();
