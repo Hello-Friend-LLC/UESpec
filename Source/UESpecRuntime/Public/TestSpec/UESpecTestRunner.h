@@ -129,7 +129,10 @@ private:
 	static bool ApplyParameterViewModelState(UUserWidget& RootWidget, const TSharedPtr<FJsonObject>& ParameterObject, FString& OutFailureMessage);
 	static bool ApplyJsonValueToProperty(UObject* OwnerObject, FProperty& Property, void* ValuePtr, const TSharedPtr<FJsonValue>& Value, FString& OutFailureMessage);
 	static bool SetObjectPathValue(UObject& RootObject, const FString& FieldPath, const TSharedPtr<FJsonValue>& Value, FString& OutFailureMessage);
-	static UUESpecViewModelBase* GetRootViewModel(UUserWidget& RootWidget);
+	/** The root's viewmodel: the UESpec base's own, else (HF G13, a widget on any other parent) the object its MVVM view binds as "ViewModel". */
+	static UObject* GetRootViewModel(UUserWidget& RootWidget);
+	/** After a reflection write to a viewmodel that has NotifyFieldChanged(FName) (UHF_ViewModelBase), broadcast the written field so bindings follow. */
+	static void NotifyViewModelField(UObject& ViewModel, const FString& FieldPath);
 	static UWidget* FindWidgetBySlate(UUserWidget& RootWidget, const TSharedPtr<SWidget>& SlateWidget);
 	static TSharedPtr<SWidget> ResolveSlateWidget(UWidget& Widget);
 	static bool FocusWidget(UWidget& Widget, FString& OutFailureMessage);

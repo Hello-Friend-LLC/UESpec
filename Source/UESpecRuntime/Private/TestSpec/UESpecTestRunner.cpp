@@ -30,6 +30,7 @@
 #include "UESpecSignalBus.h"
 #include "UESpecSupportSurfaceSubsystem.h"
 #include "UObject/UnrealType.h"
+#include "View/MVVMView.h"
 #include "ViewModel/UESpecViewModelBase.h"
 #include "Widgets/SWindow.h"
 #include "Widgets/UESpecWidgetBase.h"
@@ -1187,15 +1188,20 @@ bool FUESpecTestRunner::ExecuteSetVMField(UUserWidget& RootWidget, const TShared
 		return false;
 	}
 
-	UUESpecViewModelBase* const ViewModel = GetRootViewModel(RootWidget);
+	UObject* const ViewModel = GetRootViewModel(RootWidget);
 	if (!ViewModel)
 	{
-		OutFailureMessage = TEXT("setVMField requires the root widget to expose a UESpec viewmodel.");
+		OutFailureMessage = TEXT("setVMField requires the root widget to expose a viewmodel (UESpec base or an MVVM view).");
 		SetFailureContext(OutFailureContext, TEXT("UNKNOWN"), OutFailureMessage);
 		return false;
 	}
 
-	return SetObjectPathValue(*ViewModel, FieldPath, ValueObject, OutFailureMessage);
+	if (!SetObjectPathValue(*ViewModel, FieldPath, ValueObject, OutFailureMessage))
+	{
+		return false;
+	}
+	NotifyViewModelField(*ViewModel, FieldPath);
+	return true;
 }
 
 bool FUESpecTestRunner::ExecuteAssertVisible(UUserWidget& RootWidget, const FString& WidgetId, const bool bExpected, FString& OutFailureMessage, FUESpecTestFailureContext* OutFailureContext)
@@ -1617,7 +1623,7 @@ bool FUESpecTestRunner::ApplyParameterViewModelState(UUserWidget& RootWidget, co
 		return true;
 	}
 
-	UUESpecViewModelBase* const ViewModel = GetRootViewModel(RootWidget);
+	UObject* const ViewModel = GetRootViewModel(RootWidget);
 	if (!ViewModel)
 	{
 		return true;
@@ -1630,6 +1636,7 @@ bool FUESpecTestRunner::ApplyParameterViewModelState(UUserWidget& RootWidget, co
 			OutFailureMessage = FString::Printf(TEXT("Failed to apply vmState '%s': %s"), *Pair.Key, *OutFailureMessage);
 			return false;
 		}
+		NotifyViewModelField(*ViewModel, Pair.Key);
 	}
 
 	if (UFunction* const SyncFunction = ViewModel->FindFunction(TEXT("SyncPrimarySkillState")))
@@ -1843,7 +1850,32 @@ bool FUESpecTestRunner::SetObjectPathValue(UObject& RootObject, const FString& F
 	return false;
 }
 
-UUESpecViewModelBase* FUESpecTestRunner::GetRootViewModel(UUserWidget& RootWidget)
+void FUESpecTestRunner::NotifyViewModelField(UObject& ViewModel, const FString& FieldPath)
+{
+	UFunction* const Notify = ViewModel.FindFunction(TEXT("NotifyFieldChanged"));
+	if (!Notify || Cast<UUESpecViewModelBase>(&ViewModel))
+	{
+		return;
+	}
+	FString First = FieldPath;
+	int32 Cut = INDEX_NONE;
+	if (First.FindChar(TEXT('.'), Cut) || First.FindChar(TEXT('['), Cut))
+	{
+		First.LeftInline(Cut);
+	}
+	struct FNotifyParams
+	{
+		FName Field;
+		bool bReturn = false;
+	} Params;
+	if (Notify->ParmsSize == sizeof(FNotifyParams))
+	{
+		Params.Field = FName(*First);
+		ViewModel.ProcessEvent(Notify, &Params);
+	}
+}
+
+UObject* FUESpecTestRunner::GetRootViewModel(UUserWidget& RootWidget)
 {
 	if (UUESpecWidgetBase* const UESpecWidget = Cast<UUESpecWidgetBase>(&RootWidget))
 	{
@@ -1855,7 +1887,9 @@ UUESpecViewModelBase* FUESpecTestRunner::GetRootViewModel(UUserWidget& RootWidge
 		return ActivatableWidget->GetUESpecViewModel();
 	}
 
-	return nullptr;
+	// HF G13: a widget on an AngelScript/WBP parent (hf.parentClass) has no UESpec viewmodel; read the one its MVVM view binds.
+	const UMVVMView* const View = RootWidget.GetExtension<UMVVMView>();
+	return View && View->GetViewClass() ? View->GetViewModel(TEXT("ViewModel")).GetObject() : nullptr;
 }
 
 UWidget* FUESpecTestRunner::FindWidgetBySlate(UUserWidget& RootWidget, const TSharedPtr<SWidget>& SlateWidget)
