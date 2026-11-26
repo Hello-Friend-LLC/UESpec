@@ -39,12 +39,12 @@ public:
 	static void CollectVmActionReferences(const TSharedPtr<FJsonValue>& JsonValue, const FString& CurrentPath, TMap<FString, FString>& OutReferences);
 	static void ExtractDeclaredViewModelMethods(const TSharedPtr<FJsonObject>& RootObject, TMap<FString, FString>& OutMethodPaths);
 	static UClass* ResolveViewModelClass(const FString& ViewModelClassName);
-	static UClass* ResolveWidgetBlueprintParentClass(const FString& Kind);
+	static UClass* ResolveWidgetBlueprintParentClass(const FString& Kind, const TSharedPtr<FJsonObject>& RootObject = nullptr); // HF: F1 RootObject
 	static UClass* ResolveWidgetClass(const FString& WidgetType, TArray<FString>& OutCandidates);
-	static UWidgetBlueprint* CreateWidgetBlueprintAsset(const FString& SpecName, const FString& Kind, const FString& OutputDirectory, FString& OutAssetPath, FUESpecCompilerResult& OutResult);
+	static UWidgetBlueprint* CreateWidgetBlueprintAsset(const FString& SpecName, const FString& Kind, const FString& OutputDirectory, FString& OutAssetPath, FUESpecCompilerResult& OutResult, const TSharedPtr<FJsonObject>& RootObject = nullptr); // HF: F1 RootObject
 	/** Resolves the deterministic target <OutputDirectory>/WBP_<SpecName>. Returns false (with a TARGET_* error) when the target exists
 	 *  but must not be rebuilt; OutExistingWidgetBlueprint is set when a compiler-owned asset is there to update in place. */
-	static bool ResolveTargetWidgetBlueprint(const FString& SpecName, const FString& Kind, const FString& OutputDirectory, FString& OutAssetPath, UWidgetBlueprint*& OutExistingWidgetBlueprint, FUESpecCompilerResult& OutResult);
+	static bool ResolveTargetWidgetBlueprint(const FString& SpecName, const FString& Kind, const FString& OutputDirectory, FString& OutAssetPath, UWidgetBlueprint*& OutExistingWidgetBlueprint, FUESpecCompilerResult& OutResult, const TSharedPtr<FJsonObject>& RootObject = nullptr); // HF: F1 RootObject
 	/** SHA-256 (lowercase hex) of the UTF-8 normalized UISpec JSON; the value of the UESpecSpecHash ownership tag. */
 	static FString ComputeSpecHash(const FString& NormalizedJson);
 	static bool BuildWidgetBlueprintTree(UWidgetBlueprint& WidgetBlueprint, const TSharedPtr<FJsonObject>& RootObject, FUESpecCompilerResult& OutResult);

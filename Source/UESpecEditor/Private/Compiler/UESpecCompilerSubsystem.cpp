@@ -6,6 +6,7 @@
 #include "Blueprint/WidgetTree.h"
 #include "Compiler/UESpecBindingBuilder.h"
 #include "Compiler/UESpecEventGraphBuilder.h"
+#include "Compiler/UESpecCompilerExtension.h" // HF: F1
 #include "Components/CanvasPanelSlot.h"
 #include "Components/ContentWidget.h"
 #include "Components/HorizontalBoxSlot.h"
@@ -1174,6 +1175,15 @@ namespace UE::UESpec::Editor::Private
 		{
 			return ActivatableDefaults->UESpecSpecName;
 		}
+		// HF: F1 IsOwned (non-UESpec parents)
+		for (IUESpecCompilerExtension* const Extension : FUESpecCompilerExtensions::GetAll())
+		{
+			FString ExtensionSpecName;
+			if (Extension->IsOwned(WidgetBlueprint, ExtensionSpecName) && !ExtensionSpecName.IsEmpty())
+			{
+				return ExtensionSpecName;
+			}
+		}
 		return FString();
 	}
 
@@ -1197,6 +1207,17 @@ namespace UE::UESpec::Editor::Private
 		else if (UUESpecActivatableWidgetBase* const ActivatableDefaults = Cast<UUESpecActivatableWidgetBase>(Defaults))
 		{
 			SetOwnershipTags(*ActivatableDefaults, SpecName, SpecHash, Generator);
+		}
+		else
+		{
+			// HF: F1 MarkOwned (non-UESpec parents)
+			for (IUESpecCompilerExtension* const Extension : FUESpecCompilerExtensions::GetAll())
+			{
+				if (Extension->MarkOwned(WidgetBlueprint, SpecName, SpecHash, Generator))
+				{
+					break;
+				}
+			}
 		}
 	}
 
@@ -1324,6 +1345,17 @@ namespace UE::UESpec::Editor::Private
 			ResetCompilerOwnedDefaults(*ActivatableDefaults);
 			ActivatableDefaults->LayerRoute = GetDefault<UUESpecActivatableWidgetBase>()->LayerRoute;
 		}
+		else
+		{
+			// HF: F1 ResetCompilerOwnedDefaults (non-UESpec parents)
+			for (IUESpecCompilerExtension* const Extension : FUESpecCompilerExtensions::GetAll())
+			{
+				if (Extension->ResetCompilerOwnedDefaults(WidgetBlueprint))
+				{
+					break;
+				}
+			}
+		}
 
 		FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(&WidgetBlueprint);
 
@@ -1416,6 +1448,11 @@ bool UUESpecCompilerSubsystem::ValidateJsonText(const FString& JsonText, FUESpec
 	ValidateWidgetTree(RootObject, OutResult);
 	ValidateTestSpec(RootObject, OutResult);
 	ValidateViewModelMethods(RootObject, OutResult);
+	// HF: F1 ValidateRoot
+	for (IUESpecCompilerExtension* const Extension : FUESpecCompilerExtensions::GetAll())
+	{
+		Extension->ValidateRoot(RootObject, OutResult);
+	}
 
 	OutResult.bOk = OutResult.Errors.Num() == 0;
 	return OutResult.bOk;
@@ -1481,7 +1518,7 @@ bool UUESpecCompilerSubsystem::CompileJsonFileToWidgetBlueprint(const FString& S
 	// Semantic validation has passed; only now is the target asset resolved (and possibly loaded).
 	FString AssetPath;
 	UWidgetBlueprint* WidgetBlueprint = nullptr;
-	if (!ResolveTargetWidgetBlueprint(SpecName, Kind, OutputDirectory, AssetPath, WidgetBlueprint, OutResult))
+	if (!ResolveTargetWidgetBlueprint(SpecName, Kind, OutputDirectory, AssetPath, WidgetBlueprint, OutResult, RootObject)) // HF: F1 RootObject
 	{
 		OutResult.bOk = false;
 		return false;
@@ -1495,7 +1532,7 @@ bool UUESpecCompilerSubsystem::CompileJsonFileToWidgetBlueprint(const FString& S
 	}
 	else
 	{
-		WidgetBlueprint = CreateWidgetBlueprintAsset(SpecName, Kind, OutputDirectory, AssetPath, OutResult);
+		WidgetBlueprint = CreateWidgetBlueprintAsset(SpecName, Kind, OutputDirectory, AssetPath, OutResult, RootObject); // HF: F1 RootObject
 		if (!WidgetBlueprint)
 		{
 			OutResult.bOk = false;
@@ -1537,6 +1574,15 @@ bool UUESpecCompilerSubsystem::CompileJsonFileToWidgetBlueprint(const FString& S
 		return FailCompile();
 	}
 
+	// HF: F1 PostBuild
+	for (IUESpecCompilerExtension* const Extension : FUESpecCompilerExtensions::GetAll())
+	{
+		if (!Extension->PostBuild(*WidgetBlueprint, RootObject, OutResult))
+		{
+			return FailCompile();
+		}
+	}
+
 	if (!SaveWidgetBlueprintAsset(*WidgetBlueprint, AssetPath, OutResult))
 	{
 		return FailCompile();
@@ -1558,7 +1604,7 @@ FString UUESpecCompilerSubsystem::ComputeSpecHash(const FString& NormalizedJson)
 	return UE::UESpec::Editor::Sha256::HashUtf8ToHex(NormalizedJson);
 }
 
-bool UUESpecCompilerSubsystem::ResolveTargetWidgetBlueprint(const FString& SpecName, const FString& Kind, const FString& OutputDirectory, FString& OutAssetPath, UWidgetBlueprint*& OutExistingWidgetBlueprint, FUESpecCompilerResult& OutResult)
+bool UUESpecCompilerSubsystem::ResolveTargetWidgetBlueprint(const FString& SpecName, const FString& Kind, const FString& OutputDirectory, FString& OutAssetPath, UWidgetBlueprint*& OutExistingWidgetBlueprint, FUESpecCompilerResult& OutResult, const TSharedPtr<FJsonObject>& RootObject)
 {
 	OutExistingWidgetBlueprint = nullptr;
 
@@ -1574,7 +1620,7 @@ bool UUESpecCompilerSubsystem::ResolveTargetWidgetBlueprint(const FString& SpecN
 		return false;
 	}
 
-	UClass* const ParentClass = ResolveWidgetBlueprintParentClass(Kind);
+	UClass* const ParentClass = ResolveWidgetBlueprintParentClass(Kind, RootObject); // HF: F1
 	if (!ParentClass)
 	{
 		AddError(
@@ -1651,6 +1697,22 @@ bool UUESpecCompilerSubsystem::ResolveTargetWidgetBlueprint(const FString& SpecN
 				*ParentClass->GetName()),
 			TEXT("Delete the generated asset (or rename the spec) to change its kind."));
 		return false;
+	}
+
+	// HF: F1 CanRebuildInPlace
+	for (IUESpecCompilerExtension* const Extension : FUESpecCompilerExtensions::GetAll())
+	{
+		FString RefusalReason;
+		if (!Extension->CanRebuildInPlace(*ExistingWidgetBlueprint, RefusalReason))
+		{
+			AddError(
+				OutResult,
+				TEXT("TARGET_REBUILD_REFUSED"),
+				TEXT("$"),
+				FString::Printf(TEXT("'%s' cannot be rebuilt in place: %s"), *OutAssetPath, *RefusalReason),
+				TEXT("Declare the missing content in the spec or remove it from the asset, then compile again."));
+			return false;
+		}
 	}
 
 	if (GEditor && GEditor->IsPlaySessionInProgress())
@@ -1861,8 +1923,17 @@ UClass* UUESpecCompilerSubsystem::ResolveViewModelClass(const FString& ViewModel
 	return nullptr;
 }
 
-UClass* UUESpecCompilerSubsystem::ResolveWidgetBlueprintParentClass(const FString& Kind)
+UClass* UUESpecCompilerSubsystem::ResolveWidgetBlueprintParentClass(const FString& Kind, const TSharedPtr<FJsonObject>& RootObject)
 {
+	// HF: F1 ResolveParentClass
+	for (IUESpecCompilerExtension* const Extension : FUESpecCompilerExtensions::GetAll())
+	{
+		if (UClass* const ExtensionClass = Extension->ResolveParentClass(Kind, RootObject))
+		{
+			return ExtensionClass;
+		}
+	}
+
 	if (Kind == TEXT("HUD") || Kind == TEXT("Menu") || Kind == TEXT("Popup") || Kind == TEXT("Modal") || Kind == TEXT("Debug"))
 	{
 		return UUESpecActivatableWidgetBase::StaticClass();
@@ -1961,7 +2032,7 @@ UClass* UUESpecCompilerSubsystem::ResolveWidgetClass(const FString& WidgetType, 
 	return nullptr;
 }
 
-UWidgetBlueprint* UUESpecCompilerSubsystem::CreateWidgetBlueprintAsset(const FString& SpecName, const FString& Kind, const FString& OutputDirectory, FString& OutAssetPath, FUESpecCompilerResult& OutResult)
+UWidgetBlueprint* UUESpecCompilerSubsystem::CreateWidgetBlueprintAsset(const FString& SpecName, const FString& Kind, const FString& OutputDirectory, FString& OutAssetPath, FUESpecCompilerResult& OutResult, const TSharedPtr<FJsonObject>& RootObject)
 {
 	const FString PackageDirectory = OutputDirectory.IsEmpty() ? FString(UE::UESpec::Editor::Private::DefaultOutputDirectory) : OutputDirectory;
 	if (!FPackageName::IsValidLongPackageName(PackageDirectory))
@@ -1975,7 +2046,7 @@ UWidgetBlueprint* UUESpecCompilerSubsystem::CreateWidgetBlueprintAsset(const FSt
 		return nullptr;
 	}
 
-	UClass* ParentClass = ResolveWidgetBlueprintParentClass(Kind);
+	UClass* ParentClass = ResolveWidgetBlueprintParentClass(Kind, RootObject); // HF: F1
 	if (!ParentClass)
 	{
 		AddError(
@@ -3126,7 +3197,19 @@ bool UUESpecCompilerSubsystem::IsCamelCaseIdentifier(const FString& Identifier)
 {
 	const FRegexPattern Pattern(TEXT("^[a-z][a-zA-Z0-9_]*$"));
 	FRegexMatcher Matcher(Pattern, Identifier);
-	return Matcher.FindNext();
+	if (Matcher.FindNext())
+	{
+		return true;
+	}
+	// HF: F1 IsValidWidgetId (both widget-id validation sites call this)
+	for (IUESpecCompilerExtension* const Extension : FUESpecCompilerExtensions::GetAll())
+	{
+		if (Extension->IsValidWidgetId(Identifier))
+		{
+			return true;
+		}
+	}
+	return false;
 }
 
 FString UUESpecCompilerSubsystem::NormalizePropertyKeyForContext(const FString& ParentKey, const FString& OldKey)

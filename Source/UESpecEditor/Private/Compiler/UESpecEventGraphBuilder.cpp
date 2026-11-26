@@ -1,5 +1,6 @@
 #include "Compiler/UESpecEventGraphBuilder.h"
 
+#include "Compiler/UESpecCompilerExtension.h" // HF: F1
 #include "Compiler/UESpecCompilerSubsystem.h"
 #include "Compiler/UESpecCompilerTypes.h"
 #include "Components/Button.h"
@@ -1121,6 +1122,18 @@ namespace UE::UESpec::Editor::EventGraphBuilderPrivate
 		Context.ViewModelGetterFunction = Context.WidgetBlueprint.ParentClass
 			? Context.WidgetBlueprint.ParentClass->FindFunctionByName(GET_FUNCTION_NAME_CHECKED(UUESpecWidgetBase, GetUESpecViewModel))
 			: nullptr;
+		// HF: F1 ResolveViewModelGetter (non-UESpec parents)
+		if (!Context.ViewModelGetterFunction)
+		{
+			for (IUESpecCompilerExtension* const Extension : FUESpecCompilerExtensions::GetAll())
+			{
+				if (UFunction* const Getter = Extension->ResolveViewModelGetter(Context.WidgetBlueprint.ParentClass))
+				{
+					Context.ViewModelGetterFunction = Getter;
+					break;
+				}
+			}
+		}
 		return true;
 	}
 }
