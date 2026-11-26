@@ -42,6 +42,13 @@ public:
 	/** The function the event graph calls to fetch the view model; nullptr = no opinion. */
 	virtual UFunction* ResolveViewModelGetter(UClass* ParentClass) { return nullptr; }
 
+	/**
+	 * Rewrites the parsed document before it is normalized, validated and hashed (e.g. expands host templates into plain
+	 * widget nodes), so validation, the spec hash and the build all see the expanded tree. Append errors to OutResult; any
+	 * error stops validation.
+	 */
+	virtual void PreNormalize(const TSharedPtr<FJsonObject>& RootObject, FUESpecCompilerResult& OutResult) {}
+
 	/** Extra root-level validation (append errors to OutResult). */
 	virtual void ValidateRoot(const TSharedPtr<FJsonObject>& RootObject, FUESpecCompilerResult& OutResult) {}
 

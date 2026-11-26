@@ -1437,6 +1437,17 @@ bool UUESpecCompilerSubsystem::ValidateJsonText(const FString& JsonText, FUESpec
 		return false;
 	}
 
+	// HF: F1 PreNormalize (host templates expand before normalize, validation and the spec hash)
+	for (IUESpecCompilerExtension* const Extension : FUESpecCompilerExtensions::GetAll())
+	{
+		Extension->PreNormalize(RootObject, OutResult);
+	}
+	if (OutResult.Errors.Num() > 0)
+	{
+		OutResult.bOk = false;
+		return false;
+	}
+
 	FUESpecCompilerError NormalizeError;
 	if (!NormalizeJsonObject(RootObject, OutResult.NormalizedJson, NormalizeError))
 	{
