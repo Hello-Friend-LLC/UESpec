@@ -30,6 +30,9 @@ public:
 	/** true = the ownership tags were stored for a parent the upstream CDO tags cannot reach. */
 	virtual bool MarkOwned(UWidgetBlueprint& WidgetBlueprint, const FString& SpecName, const FString& SpecHash, const FString& Generator) { return false; }
 
+	/** true = the owned blueprint was built from exactly this spec hash: the compile reports "unchanged" and neither rebuilds nor saves. */
+	virtual bool IsUpToDate(const UWidgetBlueprint& WidgetBlueprint, const FString& SpecHash) { return false; }
+
 	/** false = refuse the in-place rebuild (it would erase content the spec does not declare); OutReason goes in the error. */
 	virtual bool CanRebuildInPlace(const UWidgetBlueprint& WidgetBlueprint, FString& OutReason) { return true; }
 

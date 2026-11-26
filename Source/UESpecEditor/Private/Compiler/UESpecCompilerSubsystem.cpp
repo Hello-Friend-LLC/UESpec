@@ -1525,6 +1525,25 @@ bool UUESpecCompilerSubsystem::CompileJsonFileToWidgetBlueprint(const FString& S
 	}
 
 	const bool bUpdatingExisting = WidgetBlueprint != nullptr;
+	// HF: F1 IsUpToDate (an owned asset already built from this exact spec is neither rebuilt nor saved)
+	if (bUpdatingExisting)
+	{
+		for (IUESpecCompilerExtension* const Extension : FUESpecCompilerExtensions::GetAll())
+		{
+			if (Extension->IsUpToDate(*WidgetBlueprint, OutResult.SpecHash))
+			{
+				OutResult.GeneratedAssets.Reset();
+				OutResult.GeneratedAssets.Add(AssetPath);
+				OutResult.AssetPath = AssetPath;
+				OutResult.BlueprintGuid = WidgetBlueprint->GetBlueprintGuid().ToString(EGuidFormats::DigitsWithHyphens);
+				OutResult.AssetAction = TEXT("unchanged");
+				OutResult.SavedPackageFile = FPaths::ConvertRelativePathToFull(FPackageName::LongPackageNameToFilename(
+					FPackageName::ObjectPathToPackageName(AssetPath), FPackageName::GetAssetPackageExtension()));
+				OutResult.bOk = true;
+				return true;
+			}
+		}
+	}
 	if (bUpdatingExisting)
 	{
 		UE::UESpec::Editor::Private::CloseAssetEditorsFor(*WidgetBlueprint);
