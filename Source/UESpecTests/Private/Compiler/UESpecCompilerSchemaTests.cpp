@@ -325,6 +325,24 @@ UESPEC_DEFINE_REJECT_TEST(
 	TEXT("UNSUPPORTED_ACTION"))
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FUESpecCompilerRejectBindingExprWithoutBindTest,
+	"UESpec.Compiler.Reject.BindingExprWithoutBind",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FUESpecCompilerRejectBindingExprWithoutBindTest::RunTest(const FString& Parameters)
+{
+	// FND-01498: content {fallback:...} with no 'bind' must be rejected (schema bindingExpr requires bind).
+	FUESpecCompilerResult Result;
+	if (!ValidateJson(*this, TEXT(R"JSON({"apiVersion":"0.2","kind":"Component","name":"NoBind","root":{"type":"TextBlock","id":"t","content":{"fallback":"Action"}}})JSON"), Result))
+	{
+		return false;
+	}
+	TestFalse(TEXT("Validation rejects bindingExpr without bind"), Result.bOk);
+	TestTrue(TEXT("Compiler emits BINDING_EXPR_MISSING_BIND"), HasErrorCode(Result, TEXT("BINDING_EXPR_MISSING_BIND")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FUESpecCompilerRejectConverterWithoutFunctionTest,
 	"UESpec.Compiler.Reject.ConverterWithoutFunction",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)

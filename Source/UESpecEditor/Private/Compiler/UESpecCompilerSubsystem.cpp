@@ -849,6 +849,22 @@ namespace UE::UESpec::Editor::Private
 			}
 		}
 
+		// FND-01498: a content binding expression object must carry a non-empty string 'bind' (uispec.schema.json bindingExpr).
+		{
+			TSharedPtr<FJsonObject> ContentObject;
+			FString BindPath;
+			if (TryGetObjectField(NodeObject, TEXT("content"), ContentObject)
+				&& (!ContentObject->TryGetStringField(TEXT("bind"), BindPath) || BindPath.IsEmpty()))
+			{
+				UUESpecCompilerSubsystem::AddError(
+					OutResult,
+					TEXT("BINDING_EXPR_MISSING_BIND"),
+					MakeChildPath(NodePath, TEXT("content")),
+					TEXT("content is a bindingExpr object but has no 'bind' path."),
+					TEXT("Add \"bind\": \"<ViewModelProperty>\" to the content object, or use a plain string/number literal."));
+			}
+		}
+
 		TSharedPtr<FJsonObject> SlotObject;
 		if (TryGetObjectField(NodeObject, TEXT("slot"), SlotObject))
 		{
