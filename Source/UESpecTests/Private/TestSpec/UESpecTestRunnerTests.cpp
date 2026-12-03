@@ -868,6 +868,55 @@ bool FUESpecTestRunnerHeadlessClickFallbackTest::RunTest(const FString& Paramete
 	return true;
 }
 
+// WI-2082 negative spec (FND-01499): clicking a disabled button must FAIL, not broadcast OnClicked.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FUESpecTestRunnerHeadlessClickDisabledFailsTest,
+	"UESpec.Tests.TestRunner.HeadlessClickDisabledFails",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FUESpecTestRunnerHeadlessClickDisabledFailsTest::RunTest(const FString& Parameters)
+{
+	FUESpecWindowFixture Fixture;
+	if (!CreateWindowFixture(*this, Fixture))
+	{
+		DestroyWindowFixture(Fixture);
+		return false;
+	}
+
+	Fixture.Button->SetIsEnabled(false);
+
+	const FString JsonText = TEXT(R"JSON(
+{
+  "target": "LayerHUD",
+  "phases": {
+    "act": [
+      { "step": "click slot", "click": "slotQ" }
+    ],
+    "assert": [
+      { "step": "slot remains visible", "assertVisible": { "id": "slotQ", "expected": true } }
+    ]
+  }
+}
+)JSON");
+
+	TGuardValue<bool> ScopedRunningCommandlet(PRIVATE_GIsRunningCommandlet, true);
+
+	FUESpecTestRunReport Report;
+	const bool bExecuted = ExecuteSpecJson(*this, Fixture.RootWidget, JsonText, TEXT("HeadlessClickDisabledFails.junit.xml"), Report);
+	DestroyWindowFixture(Fixture);
+	if (!bExecuted)
+	{
+		return false;
+	}
+
+	TestFalse(TEXT("Disabled click report fails"), Report.bOk);
+	if (Report.Results.Num() == 1)
+	{
+		TestEqual(TEXT("Category classified"), Report.Results[0].FailureContext.Category, FString(TEXT("SLATE_EVENT_NOT_HANDLED")));
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
 	FUESpecTestRunnerHeadlessClickUnboundFailsTest,
 	"UESpec.Tests.TestRunner.HeadlessClickUnboundFails",

@@ -224,6 +224,23 @@ namespace
 		OutFailureContext->CompilerErrorCode = CompilerErrorCode;
 	}
 
+	// WI-2082 (FND-01499): the pointer event is routed by a hit test at ScreenPosition, so a covered or
+	// off-screen target silently passes when any other widget handles the event. Require the target in the hit path.
+	static bool VerifyTargetInHitPath(const TSharedRef<SWidget>& Target, const FVector2D& ScreenPosition, FString& OutActualWidget)
+	{
+		FSlateApplication& SlateApp = FSlateApplication::Get();
+		const FWidgetPath HitPath = SlateApp.LocateWindowUnderMouse(ScreenPosition, SlateApp.GetInteractiveTopLevelWindows(), false, SlateApp.GetUserIndexForMouse());
+		if (HitPath.IsValid() && HitPath.ContainsWidget(&Target.Get()))
+		{
+			return true;
+		}
+
+		OutActualWidget = (HitPath.IsValid() && HitPath.Widgets.Num() > 0)
+			? HitPath.Widgets.Last().Widget->ToString()
+			: FString(TEXT("<no widget under cursor>"));
+		return false;
+	}
+
 	static bool TryExecuteHeadlessClick(UWidget& Widget, const FString& WidgetId, FString& OutFailureMessage, FUESpecTestFailureContext* OutFailureContext)
 	{
 		if (UButton* const Button = Cast<UButton>(&Widget))
@@ -231,6 +248,14 @@ namespace
 			if (!Button->OnClicked.IsBound())
 			{
 				OutFailureMessage = FString::Printf(TEXT("Slate click on widget '%s' was not handled."), *WidgetId);
+				SetFailureContext(OutFailureContext, TEXT("SLATE_EVENT_NOT_HANDLED"), OutFailureMessage);
+				return false;
+			}
+
+			// WI-2082 (FND-01499): a disabled or non-hit-testable button cannot receive a real click.
+			if (!Button->GetIsEnabled() || Button->GetVisibility() != ESlateVisibility::Visible)
+			{
+				OutFailureMessage = FString::Printf(TEXT("Slate click on widget '%s' was not handled: the button is disabled or not hit-testable."), *WidgetId);
 				SetFailureContext(OutFailureContext, TEXT("SLATE_EVENT_NOT_HANDLED"), OutFailureMessage);
 				return false;
 			}
@@ -1028,6 +1053,14 @@ bool FUESpecTestRunner::ExecuteClick(UUserWidget& RootWidget, const FString& Wid
 	const FModifierKeysState Modifiers = SlateApplication.GetModifierKeys();
 	TSet<FKey> PressedButtons;
 	PressedButtons.Add(EKeys::LeftMouseButton);
+
+	FString ActualHitWidget;
+	if (!VerifyTargetInHitPath(SlateWidget.ToSharedRef(), ScreenPosition, ActualHitWidget))
+	{
+		OutFailureMessage = FString::Printf(TEXT("Slate click on widget '%s' missed: the widget under the cursor was %s."), *WidgetId, *ActualHitWidget);
+		SetFailureContext(OutFailureContext, TEXT("SLATE_EVENT_NOT_HANDLED"), OutFailureMessage, FString(), ActualHitWidget);
+		return false;
+	}
 
 	SlateApplication.ProcessApplicationActivationEvent(true);
 	HoverWidget(*Widget, OutFailureMessage);
@@ -1993,6 +2026,16 @@ bool FUESpecTestRunner::HoverWidget(UWidget& Widget, FString& OutFailureMessage)
 		EKeys::Invalid,
 		0.0f,
 		FSlateApplication::Get().GetModifierKeys());
+
+	if (FApp::CanEverRender())
+	{
+		FString ActualHitWidget;
+		if (!VerifyTargetInHitPath(SlateWidget.ToSharedRef(), ScreenPosition, ActualHitWidget))
+		{
+			OutFailureMessage = FString::Printf(TEXT("Slate hover on widget '%s' missed: the widget under the cursor was %s."), *Widget.GetName(), *ActualHitWidget);
+			return false;
+		}
+	}
 
 	FSlateApplication::Get().ProcessApplicationActivationEvent(true);
 	FSlateApplication::Get().ProcessMouseMoveEvent(MouseMoveEvent);
