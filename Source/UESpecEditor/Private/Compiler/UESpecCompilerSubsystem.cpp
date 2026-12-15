@@ -1381,6 +1381,8 @@ namespace UE::UESpec::Editor::Private
 	// Keeps WidgetVariableNameToGuidMap in step with the rebuilt tree: same-named widgets keep their GUID, new ones get a
 	// deterministic one, removed ones are dropped. Without this the widget compiler's ValidateAndFixUpVariableGuids raises
 	// ensureAlways for every added/removed widget on an in-place update. An empty map is left for the compiler to populate.
+	// "Live" matches the compiler's GetSourceWidgetsInTree: a widget outered to the tree but not reachable from RootWidget
+	// (e.g. a child whose AttachChildWidget failed) is orphaned, gets no variable, and must not keep a GUID.
 	static void ReconcileWidgetVariableGuids(UWidgetBlueprint& WidgetBlueprint)
 	{
 		TMap<FName, FGuid>& GuidMap = WidgetBlueprint.WidgetVariableNameToGuidMap;
@@ -1389,9 +1391,22 @@ namespace UE::UESpec::Editor::Private
 			return;
 		}
 
-		TSet<FName> LiveVariableNames;
-		WidgetBlueprint.ForEachSourceWidget([&GuidMap, &LiveVariableNames](UWidget* Widget)
+		TSet<UWidget*> WidgetsInHierarchy;
+		if (WidgetBlueprint.WidgetTree)
 		{
+			WidgetBlueprint.WidgetTree->ForEachWidget([&WidgetsInHierarchy](UWidget* Widget)
+			{
+				WidgetsInHierarchy.Add(Widget);
+			});
+		}
+
+		TSet<FName> LiveVariableNames;
+		WidgetBlueprint.ForEachSourceWidget([&GuidMap, &LiveVariableNames, &WidgetsInHierarchy](UWidget* Widget)
+		{
+			if (!WidgetsInHierarchy.Contains(Widget))
+			{
+				return;
+			}
 			LiveVariableNames.Add(Widget->GetFName());
 			if (!GuidMap.Contains(Widget->GetFName()))
 			{
